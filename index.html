@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>U-APÔNG Kendali</title>
+<script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+<style>
+  :root{--bg:#0f172a;--card:#1e293b;--line:#334155;--txt:#f8fafc;--mut:#94a3b8;--pri:#22c55e;--dan:#ef4444;--wrn:#f59e0b;--blu:#38bdf8}
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  body{font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--txt);min-height:100vh;padding:12px}
+  .wrap{max-width:480px;margin:0 auto;display:flex;flex-direction:column;gap:10px}
+  .top{display:flex;justify-content:space-between;align-items:center;background:var(--card);padding:10px 14px;border-radius:12px;border:1px solid var(--line)}
+  .brand{font-weight:800;font-size:1.1rem;letter-spacing:.5px}
+  .badge{font-size:.75rem;font-weight:700;padding:4px 10px;border-radius:99px;background:#7f1d1d;color:#fecaca}
+  .badge.ok{background:#14532d;color:#bbf7d0}
+  .tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+  .tab{padding:10px;border:1px solid var(--line);background:var(--card);color:var(--mut);border-radius:10px;font-weight:700;font-size:.85rem;cursor:pointer}
+  .tab.act{background:var(--blu);color:#0f172a;border-color:var(--blu)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px}
+  .hide{display:none!important}
+  .row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .lbl{font-size:.8rem;color:var(--mut)}
+  input{width:100%;padding:10px;border-radius:8px;border:1px solid var(--line);background:#0f172a;color:var(--txt);font-size:.95rem}
+  button{border:none;border-radius:10px;padding:12px;font-weight:700;font-size:.95rem;cursor:pointer;color:#fff;background:#334155}
+  button:active{transform:scale(.97)}
+  .btn-pri{background:var(--pri);color:#052e16}
+  .btn-dan{background:var(--dan)}
+  .btn-wrn{background:var(--wrn);color:#1f1600}
+  .btn-blu{background:var(--blu);color:#082f49}
+  .dpad{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:8px 0}
+  .dpad button{height:68px;font-size:1.3rem;border-radius:14px}
+  .spd{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+  .spd button.act{background:var(--blu);color:#082f49}
+  .big{font-size:2.6rem;font-weight:800;text-align:center;line-height:1.1}
+  .big small{font-size:1rem;color:var(--mut);font-weight:600}
+  .warn{background:#78350f;color:#fde68a;padding:8px 10px;border-radius:8px;font-size:.85rem;font-weight:700;text-align:center}
+  .log{max-height:220px;overflow-y:auto;display:flex;flex-direction:column;gap:6px}
+  .item{background:#0f172a;padding:10px;border-radius:8px;border:1px solid var(--line);font-size:.85rem}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div class="brand">U-APÔNG</div>
+    <div id="st" class="badge">Terputus</div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <div><span class="lbl">Op:</span> <b id="opTxt">Iman</b> · <span class="lbl">Blok:</span> <b id="blokTxt">B-03</b></div>
+      <button onclick="gantiOp()" style="padding:6px 10px;font-size:.8rem">Ganti op</button>
+    </div>
+  </div>
+
+  <div id="vAwal" class="card">
+    <div class="lbl">Blok Kebun</div>
+    <input id="inBlok" value="B-03">
+    <div class="lbl">Nama Operator</div>
+    <input id="inOp" value="Iman">
+    <div class="lbl">Batas Maksimal Buah</div>
+    <input id="inMax" type="number" value="15" min="1" max="500">
+    <button class="btn-pri" onclick="mulai()">Mulai Operasi</button>
+  </div>
+
+  <div id="navTabs" class="tabs hide">
+    <button id="tJalan" class="tab act" onclick="setMode('jalan')">Jalan</button>
+    <button id="tMuat" class="tab" onclick="setMode('muat')">Muat</button>
+    <button id="tRingkas" class="tab" onclick="setMode('ringkasan')">Ringkas</button>
+  </div>
+
+  <div id="vJalan" class="card hide">
+    <div class="row"><span class="lbl">Kecepatan Motor</span><b id="spdLbl">Sedang (2)</b></div>
+    <div class="spd">
+      <button id="s1" onclick="setSpd(1)">1</button>
+      <button id="s2" class="act" onclick="setSpd(2)">2</button>
+      <button id="s3" onclick="setSpd(3)">3</button>
+    </div>
+    <div class="dpad">
+      <div></div>
+      <button class="btn-blu" onmousedown="go('W')" onmouseup="go('STOP')" ontouchstart="go('W');return false" ontouchend="go('STOP');return false">W ▲</button>
+      <div></div>
+      <button class="btn-blu" onmousedown="go('A')" onmouseup="go('STOP')" ontouchstart="go('A');return false" ontouchend="go('STOP');return false">A ◀</button>
+      <button class="btn-dan" onclick="go('STOP')">STOP</button>
+      <button class="btn-blu" onmousedown="go('D')" onmouseup="go('STOP')" ontouchstart="go('D');return false" ontouchend="go('STOP');return false">D ▶</button>
+      <div></div>
+      <button class="btn-blu" onmousedown="go('S')" onmouseup="go('STOP')" ontouchstart="go('S');return false" ontouchend="go('STOP');return false">S ▼</button>
+      <div></div>
+    </div>
+  </div>
+
+  <div id="vMuat" class="card hide">
+    <div class="row"><span class="lbl">Titik Kumpul #<b id="titikTxt">1</b></span><span class="lbl">Limit Switch: <b id="irTxt">0</b> · Kor: <b id="korTxt">0</b></span></div>
+    <div class="big"><span id="totTxt">0</span><small> / <span id="maxTxt">15</span> btr</small></div>
+    <div id="penuhWarn" class="warn hide">⚠ MUATAN PENUH — BUZZER BERBUNYI 3x</div>
+    <div class="row">
+      <button style="flex:1" onclick="kirim({cmd:'kor',delta:-1})">− Koreksi</button>
+      <button style="flex:1" onclick="kirim({cmd:'kor',delta:1})">+ Koreksi</button>
+    </div>
+    <button class="btn-pri" onclick="kirim({cmd:'selesai'})">Selesai Titik Ini</button>
+  </div>
+
+  <div id="vRingkas" class="card hide">
+    <div class="row"><span class="lbl">Ringkasan · Blok <b id="rBlok">B-03</b></span><b id="rTotal">Total 0 butir</b></div>
+    <div id="tripList" class="log"><div class="lbl">Belum ada titik tersimpan</div></div>
+    <button class="btn-blu" onclick="setMode('jalan')">Ke titik kumpul berikutnya</button>
+    <button class="btn-wrn" onclick="if(confirm('Tutup trip ini?')) tutupTrip()">Tutup Trip</button>
+  </div>
+</div>
+
+<script>
+// === SAMAKAN DENGAN KODE sketch_dec22a.ino ===
+const TOPIC_CMD   = "iman_uapong_99/cmd";
+const TOPIC_STATE = "iman_uapong_99/state";
+const client = mqtt.connect("wss://broker.emqx.io:8084/mqtt");
+
+let spd = 2, hbTimer = null, activeDir = "STOP", curMode = "awal";
+
+const $ = id => document.getElementById(id);
+
+client.on("connect", () => {
+  $("st").textContent = "Terhubung";
+  $("st").classList.add("ok");
+  client.subscribe(TOPIC_STATE);
+});
+
+client.on("close", () => {
+  $("st").textContent = "Terputus";
+  $("st").classList.remove("ok");
+});
+
+client.on("error", () => {
+  $("st").textContent = "Terputus";
+  $("st").classList.remove("ok");
+});
+
+client.on("message", (topic, payload) => {
+  if (topic !== TOPIC_STATE) return;
+  try { render(JSON.parse(payload.toString())); } catch(e) {}
+});
+
+function kirim(obj) {
+  if (client.connected) client.publish(TOPIC_CMD, JSON.stringify(obj));
+}
+
+function showView(m) {
+  curMode = m;
+  $("vAwal").classList.toggle("hide", m !== "awal");
+  $("navTabs").classList.toggle("hide", m === "awal");
+  $("vJalan").classList.toggle("hide", m !== "jalan");
+  $("vMuat").classList.toggle("hide", m !== "muat");
+  $("vRingkas").classList.toggle("hide", m !== "ringkasan");
+  $("tJalan").classList.toggle("act", m === "jalan");
+  $("tMuat").classList.toggle("act", m === "muat");
+  $("tRingkas").classList.toggle("act", m === "ringkasan");
+  if (m !== "jalan") go("STOP");
+}
+
+function mulai() {
+  const blok = $("inBlok").value.trim() || "B-03";
+  const op = $("inOp").value.trim() || "Iman";
+  const max = parseInt($("inMax").value) || 15;
+  kirim({cmd:"start", blok, op, max});
+  showView("jalan");
+}
+
+function setMode(m) {
+  kirim({cmd:"mode", mode:m});
+  showView(m);
+}
+
+function tutupTrip() {
+  kirim({cmd:"tutup"});
+  showView("awal");
+}
+
+function gantiOp() {
+  const nama = prompt("Nama operator baru:", $("opTxt").textContent);
+  if (nama && nama.trim()) kirim({cmd:"ganti_op", op:nama.trim()});
+}
+
+function setSpd(s) {
+  spd = s;
+  $("spdLbl").textContent = (s===1?"Pelan (1)":s===2?"Sedang (2)":"Cepat (3)");
+  [1,2,3].forEach(i => $("s"+i).classList.toggle("act", i===s));
+}
+
+function go(dir) {
+  activeDir = dir;
+  if (hbTimer) { clearInterval(hbTimer); hbTimer = null; }
+  kirim({cmd:"drive", dir, spd});
+  if (dir !== "STOP") {
+    hbTimer = setInterval(() => kirim({cmd:"drive", dir:activeDir, spd}), 800);
+  }
+}
+
+function render(d) {
+  $("opTxt").textContent = d.op || "Iman";
+  $("blokTxt").textContent = d.blok || "B-03";
+  $("rBlok").textContent = d.blok || "B-03";
+  $("titikTxt").textContent = d.titik || 1;
+  $("irTxt").textContent = d.ir || 0;
+  $("korTxt").textContent = d.kor || 0;
+  const tot = (d.ir || 0) + (d.kor || 0);
+  $("totTxt").textContent = tot;
+  $("maxTxt").textContent = d.max || 15;
+  $("penuhWarn").classList.toggle("hide", !d.penuh);
+
+  const logs = d.tripLog || [];
+  let sum = 0;
+  if (logs.length === 0) {
+    $("tripList").innerHTML = '<div class="lbl">Belum ada titik tersimpan</div>';
+  } else {
+    $("tripList").innerHTML = logs.map(x => {
+      const t = (x.ir || 0) + (x.kor || 0);
+      sum += t;
+      return `<div class="item"><b>Titik #${x.titik}</b> · ${x.op || "-"}<br>LS: ${x.ir} · Kor: ${x.kor} · <b>Total: ${t} btr</b></div>`;
+    }).join("");
+  }
+  $("rTotal").textContent = "Total " + sum + " butir";
+}
+</script>
+</body>
+</html>
